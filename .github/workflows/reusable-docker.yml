@@ -1,0 +1,56 @@
+name: Reusable Docker Build and Push
+
+on:
+  workflow_call:
+    inputs:
+      image_name:
+        description: "Docker repository or image name (for example, github-actions-capstone)"
+        required: true
+        type: string
+      tag:
+        description: "Image tag to apply (for example, latest or a commit SHA)"
+        required: true
+        type: string
+    secrets:
+      docker_username:
+        description: "Docker Hub username"
+        required: true
+      docker_token:
+        description: "Docker Hub access token or password"
+        required: true
+    outputs:
+      image_url:
+        description: "Full pushed Docker image URL with tag"
+        value: ${{ jobs.docker-build-push.outputs.image_url }}
+
+jobs:
+  docker-build-push:
+    runs-on: ubuntu-latest
+    outputs:
+      image_url: ${{ steps.set-image-url.outputs.image_url }}
+
+    steps:
+      # 1. Check out code from the repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Log in to Docker Hub using passed secrets
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.docker_username }}
+          password: ${{ secrets.docker_token }}
+
+      # 3. Build and push the Docker image
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.docker_username }}/${{ inputs.image_name }}:${{ inputs.tag }}
+
+      # 4. Set the full image URL output for caller workflows
+      - name: Set Image URL Output
+        id: set-image-url
+        run: |
+          echo "image_url=${{ secrets.docker_username }}/${{ inputs.image_name }}:${{ inputs.tag }}" >> $GITHUB_OUTPUT
