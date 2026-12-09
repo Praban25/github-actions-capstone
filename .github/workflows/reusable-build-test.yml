@@ -1,0 +1,58 @@
+name: Reusable Build and Test
+
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        description: "Python version to use for setup"
+        required: false
+        type: string
+        default: "3.11"
+      run_tests:
+        description: "Whether to execute test scripts"
+        required: false
+        type: boolean
+        default: true
+    outputs:
+      test_result:
+        description: "Result of the test execution"
+        value: ${{ jobs.build-and-test.outputs.test_status }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    outputs:
+      test_status: ${{ steps.run-tests.outputs.status }}
+
+    steps:
+      # 1. Check out code from the repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Set up the Python language runtime
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      # 3. Install project dependencies
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # 4. Run tests conditionally based on the 'run_tests' input
+      - name: Run Tests
+        id: run-tests
+        if: ${{ inputs.run_tests == true }}
+        run: |
+          echo "Running application tests..."
+          python test_app.py
+          echo "status=passed" >> $GITHUB_OUTPUT
+
+      # 5. Fallback step if tests are skipped
+      - name: Skip Tests Note
+        if: ${{ inputs.run_tests == false }}
+        run: |
+          echo "Tests were skipped as per input configuration."
+          echo "status=skipped" >> $GITHUB_OUTPUT
