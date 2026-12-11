@@ -1,0 +1,26 @@
+name: PR Pipeline
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize]
+
+jobs:
+  build-test:
+    uses: ./.github/workflows/reusable-build-test.yml
+    with:
+      python_version: "3.11"
+      run_tests: true
+
+  pr-comment:
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print PR Summary
+        env:
+          PR_BRANCH: ${{ github.head_ref }}
+          TEST_RESULT: ${{ needs.build-test.outputs.test_result }}
+        run: |
+          echo "PR checks passed for branch: ${PR_BRANCH}"
+          echo "Build and test result: ${TEST_RESULT}"
