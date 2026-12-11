@@ -1,0 +1,63 @@
+name: Main Branch Pipeline
+
+on:
+  push:
+    branches:
+      # [~] INDENTED 4 SPACES under branches:
+      - main
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      short_sha: ${{ steps.short-sha.outputs.short_sha }}
+    steps:
+      # [~] INDENTED 6 SPACES under steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # [~] INDENTED 6 SPACES under steps:
+      - name: Compute Short Commit Hash
+        id: short-sha
+        run: |
+          echo "short_sha=$(git rev-parse --short=7 ${{ github.sha }})" >> $GITHUB_OUTPUT
+
+  build-test:
+    needs: prep
+    uses: ./.github/workflows/reusable-build-test.yml
+    with:
+      python_version: "3.11"
+      run_tests: true
+
+  docker-build-push-latest:
+    needs: [prep, build-test]
+    uses: ./.github/workflows/reusable-docker.yml
+    with:
+      image_name: github-actions-capstone
+      tag: latest
+    secrets:
+      docker_username: ${{ secrets.DOCKER_USERNAME }}
+      docker_token: ${{ secrets.DOCKER_TOKEN }}
+
+  docker-build-push-sha:
+    needs: [prep, build-test, docker-build-push-latest]
+    # [-] DELETED: outputs: and image_url: lines removed from here
+    uses: ./.github/workflows/reusable-docker.yml
+    with:
+      image_name: github-actions-capstone
+      tag: sha-${{ needs.prep.outputs.short_sha }}
+    secrets:
+      docker_username: ${{ secrets.DOCKER_USERNAME }}
+      docker_token: ${{ secrets.DOCKER_TOKEN }}
+
+  deploy:
+    needs: docker-build-push-sha
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # [~] INDENTED 6 SPACES under steps:
+      - name: Deploy to Production
+        env:
+          IMAGE_URL: ${{ needs.docker-build-push-sha.outputs.image_url }}
+        run: |
+          echo "Deploying image: ${IMAGE_URL} to production"
