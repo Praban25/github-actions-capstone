@@ -47,8 +47,18 @@ jobs:
         if: ${{ inputs.run_tests == true }}
         run: |
           echo "Running application tests..."
+          python app.py &
+          SERVER_PID=$!
+          sleep 2
           python test_app.py
-          echo "status=passed" >> $GITHUB_OUTPUT
+          TEST_EXIT=$?
+          kill $SERVER_PID 2>/dev/null || true
+          if [ $TEST_EXIT -eq 0 ]; then
+            echo "status=passed" >> $GITHUB_OUTPUT
+          else
+            echo "status=failed" >> $GITHUB_OUTPUT
+          fi
+          exit $TEST_EXIT
 
       # 5. Fallback step if tests are skipped
       - name: Skip Tests Note
