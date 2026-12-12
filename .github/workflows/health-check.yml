@@ -1,0 +1,67 @@
+name: Scheduled Health Check
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Pull Latest Image and Run Health Check
+        id: check
+        env:
+          IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/github-actions-capstone:latest
+          CONTAINER_NAME: capstone-health-check
+        run: |
+          echo "Pulling image: ${IMAGE_NAME}"
+          docker pull "${IMAGE_NAME}"
+
+          echo "Starting container in detached mode..."
+          docker run -d --name "${CONTAINER_NAME}" -p 5000:5000 "${IMAGE_NAME}"
+
+          echo "Waiting 5 seconds for the application to start..."
+          sleep 5
+
+          echo "Checking http://127.0.0.1:5000/health..."
+          if curl -sf http://127.0.0.1:5000/health > /tmp/health_response.txt; then
+            echo "HEALTH CHECK: PASSED"
+            cat /tmp/health_response.txt
+            echo ""
+            echo "status=PASSED" >> $GITHUB_OUTPUT
+            exit 0
+          else
+            echo "HEALTH CHECK: FAILED"
+            docker logs "${CONTAINER_NAME}" || true
+            echo "status=FAILED" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+      - name: Stop and Remove Container
+        if: always()
+        env:
+          CONTAINER_NAME: capstone-health-check
+        run: |
+          echo "Stopping and removing container ${CONTAINER_NAME}..."
+          docker stop "${CONTAINER_NAME}" 2>/dev/null || true
+          docker rm "${CONTAINER_NAME}" 2>/dev/null || true
+
+      - name: Write Health Check Summary
+        if: always()
+        env:
+          IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/github-actions-capstone:latest
+          CHECK_STATUS: ${{ steps.check.outputs.status || 'FAILED' }}
+        run: |
+          {
+            echo "## Health Check Report"
+            echo "- Image: \`${IMAGE_NAME}\`"
+            echo "- Status: **${CHECK_STATUS}**"
+            echo "- Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          } >> "$GITHUB_STEP_SUMMARY"
